@@ -77,16 +77,34 @@ new_slot(const char *args) {
     pslot->exit_code = -1;
     pslot->alive = false;
     pslot->pid = -1;
+    pslot->io.out[PIPE_READ_END] = -1;
+    pslot->io.out[PIPE_WRITE_END] = -1;
+    pslot->io.err[PIPE_READ_END] = -1;
+    pslot->io.err[PIPE_WRITE_END] = -1;
     return pslot;
 }
 
 void
 slot_reinit(struct slot *pslot) {
+    if (pslot->io.out[PIPE_READ_END] >= 0) {
+        close(pslot->io.out[PIPE_READ_END]);
+        close(pslot->io.out[PIPE_WRITE_END]);
+    }
+    if (pslot->io.err[PIPE_READ_END] >= 0) {
+        close(pslot->io.err[PIPE_READ_END]);
+        close(pslot->io.err[PIPE_WRITE_END]);
+    }
     if (pipe(pslot->io.out) == -1) {
         eprintf("pipe error: %s\n", strerror(errno));
+    } else {
+        fcntl(pslot->io.out[PIPE_READ_END], F_SETFD, FD_CLOEXEC);
+        fcntl(pslot->io.out[PIPE_WRITE_END], F_SETFD, FD_CLOEXEC);
     }
     if (pipe(pslot->io.err) == -1) {
         eprintf("pipe error: %s\n", strerror(errno));
+    } else {
+        fcntl(pslot->io.err[PIPE_READ_END], F_SETFD, FD_CLOEXEC);
+        fcntl(pslot->io.err[PIPE_WRITE_END], F_SETFD, FD_CLOEXEC);
     }
     fcntl(pslot->io.out[PIPE_READ_END], F_SETFL, O_NONBLOCK);
     fcntl(pslot->io.err[PIPE_READ_END], F_SETFL, O_NONBLOCK);
@@ -111,8 +129,14 @@ slot_append(struct slot *pslot_list, struct slot *next) {
 
 void
 slot_close(struct slot *pslot, int exit_code) {
-    close(pslot->io.out[PIPE_READ_END]);
-    close(pslot->io.err[PIPE_READ_END]);
+    if (pslot->io.out[PIPE_READ_END] >= 0) {
+        close(pslot->io.out[PIPE_READ_END]);
+        pslot->io.out[PIPE_READ_END] = -1;
+    }
+    if (pslot->io.err[PIPE_READ_END] >= 0) {
+        close(pslot->io.err[PIPE_READ_END]);
+        pslot->io.err[PIPE_READ_END] = -1;
+    }
     pslot->exit_code = exit_code;
     pslot->alive = false;
 }
@@ -121,6 +145,14 @@ void
 slot_free(struct slot *pslot) {
     if (pslot->ssh_argv) {
         free(pslot->ssh_argv);
+    }
+    if (pslot->io.out[PIPE_READ_END] >= 0) {
+        close(pslot->io.out[PIPE_READ_END]);
+        close(pslot->io.out[PIPE_WRITE_END]);
+    }
+    if (pslot->io.err[PIPE_READ_END] >= 0) {
+        close(pslot->io.err[PIPE_READ_END]);
+        close(pslot->io.err[PIPE_WRITE_END]);
     }
     string_free(pslot->out_buff);
     string_free(pslot->err_buff);

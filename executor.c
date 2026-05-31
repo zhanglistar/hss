@@ -32,6 +32,12 @@ print_line(struct slot *pslot, int io_type, sstring buf, void *data) {
         } else {
             printf("%s[E] %s -> " ANSI_COLOR_RESET, color, pslot->host);
         }
+    } else if (output != stdout) {
+        if (io_type == STDOUT_FILENO) {
+            fprintf(output, "[O] %s -> ", pslot->host);
+        } else {
+            fprintf(output, "[E] %s -> ", pslot->host);
+        }
     }
     fwrite(buf, 1, string_length(buf), output);
     fflush(output);
@@ -60,6 +66,7 @@ fork_command(struct slot *pslot, void (*fn)(struct slot *, int, char **), int ar
         case -1:
             // error
             eprintf("unable to fork: %s\n", strerror(errno));
+            slot_close(pslot, 255);
             return NULL;
         default:
             pslot->pid = pid;
